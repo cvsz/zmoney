@@ -1,0 +1,15 @@
+.venv/
+build/
+dist/
+secrets/
+*.mp4
+*.mp3
+*.wav
+pipeline.log
+render.log
+render_run.log
+setup.log
+__pycache__/
+*.pyc
+.env
+.DS_Store

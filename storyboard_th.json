@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.0.0-th",
+  "product_name_th": "ไมโครโฟนไร้สาย Pro Dual-Channel USB-C",
+  "target_audience_th": "ครีเอเตอร์สายรีวิวและแม่ค้าออนไลน์ในไทย",
+  "compliance_audit": {
+    "disclosure_verified": true,
+    "altered_synthetic_content_flag": true,
+    "prohibited_claims_checked": true
+  },
+  "youtube_longform": {
+    "title": "รีวิวไมค์ไร้สาย Pro Dual-Channel เสียงใสตัดเสียงรบกวนจริงไหม?",
+    "description_above_fold": "⚠️ หมายเหตุ: ลิงก์ด้านล่างเป็นลิงก์ Affiliate ผู้จัดทำอาจได้รับค่าคอมมิชชั่นโดยไม่มีค่าใช้จ่ายเพิ่มเติม\nพิกัดสั่งซื้อไมค์ไร้สาย Pro Dual-Channel: [AFFILIATE_LINK]",
+    "pinned_comment": "📌 พิกัดไมค์ไร้สาย Pro Dual-Channel (ลิงก์ Affiliate ได้รับค่าคอมมิชชั่น): [AFFILIATE_LINK]",
+    "scenes": [
+      {
+        "scene_id": 1,
+        "section_name": "ปัญหาเสียงก้องและเสียงลมเวลาถ่ายนอกสถานที่",
+        "timestamp_range": "0:00 - 0:15",
+        "visual_broll_prompt": "Creator recording smartphone video outdoors in Bangkok street traffic",
+        "voiceover_text": "เคยไหมครับ อัดคลิปนอกสถานที่ทีไร เสียงรถเสียงลมกลบเสียงพูดจนฟังแทบไม่รู้เรื่อง"
+      },
+      {
+        "scene_id": 2,
+        "section_name": "แกะกล่องและดีไซน์ตัวรับส่ง USB-C",
+        "timestamp_range": "0:15 - 0:35",
+        "visual_broll_prompt": "Close up unboxing compact charging case with two clip-on wireless microphones",
+        "voiceover_text": "ตัวนี้คือไมค์ไร้สาย Pro Dual-Channel เสียบตัวรับเข้ามือถือปุ๊บ ใช้งานได้ทันทีไม่ต้องลงแอปเพิ่ม"
+      },
+      {
+        "scene_id": 3,
+        "section_name": "ทดสอบระบบตัดเสียงรบกวน ENC 3 ระดับ",
+        "timestamp_range": "0:35 - 1:00",
+        "visual_broll_prompt": "Side by side waveform comparison showing noise cancellation active",
+        "voiceover_text": "จุดเด่นคือชิปตัดเสียงรบกวน ENC กดปุ่มเดียวเสียงพัดลมและเสียงถนนหายไปชัดเจน แต่เนื้อเสียงยังใสเป็นธรรมชาติ"
+      },
+      {
+        "scene_id": 4,
+        "section_name": "ข้อดีและข้อสังเกตก่อนตัดสินใจซื้อ",
+        "timestamp_range": "1:00 - 1:20",
+        "visual_broll_prompt": "Charging case battery LED indicator and wind muff attachment",
+        "voiceover_text": "แบตเตอรี่รวมเคสชาร์จใช้งานได้นานสูงสุด 24 ชั่วโมง ข้อสังเกตคือรุ่นหัวต่อ USB-C จะใช้กับ iPhone รุ่นเก่าที่เป็น Lightning ไม่ได้ครับ"
+      },
+      {
+        "scene_id": 5,
+        "section_name": "สรุปความคุ้มค่าและพิกัดสั่งซื้อ",
+        "timestamp_range": "1:20 - 1:35",
+        "visual_broll_prompt": "Clean studio product shot with price tag and affiliate disclosure",
+        "voiceover_text": "ใครกำลังหาไมค์ไร้สายงบประหยัดที่จบงานได้จริง ตัวนี้คุ้มมากครับ กดดูรายละเอียดเพิ่มเติมได้ที่ลิงก์ Affiliate ใต้คลิปได้เลย"
+      }
+    ]
+  },
+  "tiktok_shop_short": {
+    "commercial_label_type": "branded_content",
+    "caption": "#โฆษณา ไมค์ไร้สายเสียบมือถือปุ๊บเสียงใสปั๊บ ตัดเสียงรบกวนโคตรดี พิกัดตะกร้าเหลือง!",
+    "hashtags": ["#โฆษณา", "#ไมค์ไร้สาย", "#รีวิวของดี", "#อุปกรณ์ถ่ายคลิป", "#ป้ายยา"],
+    "beats": [
+      {
+        "beat_id": 1,
+        "time_window": "0:00 - 0:06",
+        "visual_broll_prompt": "Vertical close up clipping wireless mic onto collar",
+        "voiceover_text": "หยุดใช้ไมค์มือถือเปล่าๆ อัดคลิปได้แล้วครับ ถ้าไม่อยากให้เสียงลมกลบเสียงพูด",
+        "on_screen_text": "เสียงคลิปไม่ชัดเพราะไม่มีไมค์แยก!"
+      },
+      {
+        "beat_id": 2,
+        "time_window": "0:06 - 0:15",
+        "visual_broll_prompt": "Plugging USB-C receiver into smartphone and tapping ENC noise cancel button",
+        "voiceover_text": "ไมค์ไร้สายตัวนี้เสียบปุ๊บติดปั๊บ กดเปิดโหมดตัดเสียงรบกวนทีเดียว เสียงพูดชัดเหมือนอัดในห้องสตู",
+        "on_screen_text": "เสียบปุ๊บใช้ได้ทันที + ตัดเสียงรบกวน ENC"
+      },
+      {
+        "beat_id": 3,
+        "time_window": "0:15 - 0:23",
+        "visual_broll_prompt": "Opening compact charging case showing two transmitters",
+        "voiceover_text": "ได้ไมค์ถึง 2 ตัวพร้อมเคสชาร์จ ใช้งานได้ทั้งวันสบายๆ",
+        "on_screen_text": "ได้ไมค์คู่ 2 ตัว + เคสชาร์จ 24 ชม."
+      },
+      {
+        "beat_id": 4,
+        "time_window": "0:23 - 0:30",
+        "visual_broll_prompt": "Pointing toward bottom-left TikTok Shop basket area",
+        "voiceover_text": "ปักพิกัดตัวนี้ไว้ให้แล้วในตะกร้าเหลืองมุมซ้ายล่าง กดสั่งได้เลยครับ",
+        "on_screen_text": "กดสั่งที่ตะกร้าเหลืองมุมซ้ายล่าง 👇"
+      }
+    ]
+  },
+  "youtube_shorts_repurpose": {
+    "final_cta_voiceover": "ใครสนใจไมค์ไร้สายรุ่นนี้ ผมแปะลิงก์ Affiliate ไว้ให้แล้วในคอมเมนต์ปักหมุดครับ",
+    "final_cta_on_screen": "พิกัดสั่งซื้อในคอมเมนต์ปักหมุด 👇",
+    "pinned_comment": "📌 พิกัดไมค์ไร้สาย Pro Dual-Channel (ลิงก์ Affiliate ได้รับค่าคอมมิชชั่น): [AFFILIATE_LINK]"
+  }
+}
