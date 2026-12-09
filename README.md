@@ -1,8 +1,6 @@
-# zmoney
+# zmoney — reusable GitHub template
 
-Thai Video Monetization & C++20 Render Engine with Edge-TTS, FFmpeg/HarfBuzz/ICU rendering, contact-sheet luma QA, Windows 11 MSVC/vcpkg build support, and an AdminLTE v4.10.5 + FastAPI local dashboard.
-
-This repository is a **template foundation**, not a deployable application. A repository generated from it still requires stack-specific implementation, deployment, recovery, observability, and security evidence before that application can be called production ready.
+This repository is a **reusable GitHub project template**. It also contains an optional Thai Video Engine example used to exercise local Python, C++20, and media workflows. The example does not change the template's generic governance or make this repository a deployable service.
 
 ## Create a new project
 
@@ -32,6 +30,22 @@ This repository is a **template foundation**, not a deployable application. A re
 
 See the complete [startup guide](docs/startup.md).
 
+## Optional Thai Video Engine example
+
+The local example combines a FastAPI dashboard, a C++20 FFmpeg renderer, Thai text rendering, Edge TTS, and strict output checks. It requires Python, CMake, a C++20 compiler, FFmpeg development libraries, FreeType, HarfBuzz, ICU, and a Thai font. See [Thai Video Engine development](docs/development.md) for setup and limitations.
+
+Video rendering defaults to CPU decode/encode and system RAM; CUDA/VAAPI is opt-in with `build/render_thai_video --hw`. The C++ renderer validates each MP4's streams, dimensions, frame rate, audio format, and duration after encoding, then atomically writes the SHA-256 provenance manifest. `build/media_pipeline_cli` sequences TTS, rendering, audio normalization, frame extraction, luma checks, and QA reporting; `scripts/run_pipeline.py` remains a compatibility entry point for that native pipeline. `build/product_media_cli` owns bounded product-gallery fetching, validation, deduplication, normalization, and staging; the Python entry point delegates to it and provides the optional Playwright HTML-rendering helper for JavaScript galleries. Upload previews remain separate.
+Stripe checkout is not implemented. The proposed sandbox catalog, pricing assumptions, credential prerequisites, and release gates are recorded in the [Stripe sandbox income plan](docs/superpowers/plans/2026-12-09-stripe-sandbox-income.md); this repository currently has no customer checkout or verified income.
+
+Mutations in the dashboard are disabled until `ZMONEY_DASHBOARD_TOKEN` contains a token of at least 32 characters. Start the dashboard on loopback after installing `scripts/requirements.txt`:
+
+```bash
+export ZMONEY_DASHBOARD_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+make serve PYTHON=.venv/bin/python
+```
+
+The renderer requires an image or video asset for every storyboard scene/beat and a human-reviewed storyboard. The default E2E path uses native C++ TTS and audio-quality adapters around the configured Edge TTS provider and FFmpeg, normalizes audio to `-14 LUFS` with `-1.5 dBTP` normalization headroom, verifies integrated loudness within ±1 LU and true peak at or below `-1 dBTP`, creates a visual provenance manifest, probes all three masters, extracts contact sheets plus review frames, checks luma, and writes `dist/qa_report.json` only after every gate passes. Build the native programs with `make cpp-build` before dashboard rendering. Review frames remain in `/tmp/thai_video_frames` until `make e2e-clean`. It does not publish or prune files. `make e2e-publish` re-runs QA and previews uploads; `make e2e-publish APPLY=1` performs live uploads. Real product imagery and compliance review remain operator inputs; a successful local render is not evidence of legal review, deployment, or production readiness.
+
 ## Included
 
 - Issue and pull request templates
@@ -48,7 +62,7 @@ See the complete [startup guide](docs/startup.md).
 - Conventional commit / PR guidance
 - Documentation, ADR, changelog, and roadmap structure
 - Environment example
-- Docker and Makefile placeholders
+- Dockerfile and project-identity Makefile placeholders for generated repositories
 - Cloudflare/Terraform ownership contract
 - Cross-agent ZEAZ engineering execution layer
 - Reusable skill/catalog structure
@@ -116,6 +130,7 @@ See [Cloudflare and Terraform ownership](docs/cloudflare-terraform.md).
 
 - Baseline CI validates template structure and bootstrap behavior; generated projects must add real application lint/build/test/security checks.
 - The included Dockerfile and application Makefile targets are placeholders and must not ship unchanged.
+- The optional Thai Video Engine targets are example-specific; generated repositories should remove or adapt them for their own stack.
 - Shared infrastructure remains owned by the designated infrastructure repository.
 - `scripts/github_admin.py` requires an authenticated GitHub identity with repository Administration permission.
 - A green CI run proves only the checks that actually ran; it does not prove application production readiness.
@@ -146,6 +161,13 @@ scripts/
   bootstrap.py
   github_admin.py
   validate_repo.py
+  run_pipeline.py
+  verify_rendered_masters.py
+app/
+  server.py
+  static/
+src/
+  C++20 renderer
 skills/
 components.d/
 plugins.d/

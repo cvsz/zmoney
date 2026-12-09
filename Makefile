@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 
 # --- Project metadata --------------------------------------------------------
-REPO ?= cvsz/ztemplate
+REPO ?= OWNER/REPOSITORY
 BRANCH ?= main
 PERMISSION ?= pull
 NAME ?= REPLACE_ME
@@ -12,7 +12,7 @@ APPLY ?= 0
 DRY_RUN ?= 1
 
 # --- Tool versions (pin for reproducibility) ---------------------------------
-PYTHON := python3
+PYTHON ?= python3
 BLACK := $(PYTHON) -m black
 RUFF := $(PYTHON) -m ruff
 MYPY := $(PYTHON) -m mypy
@@ -39,6 +39,7 @@ SH_FILES := $(shell find $(SCRIPTS_DIR) $(GITHUB_SCRIPTS_DIR) -name '*.sh' -type
 YML_FILES := $(shell find $(GITHUB_DIR) -name '*.yml' -o -name '*.yaml' 2>/dev/null | sort)
 MD_FILES := $(shell find . -name '*.md' -type f ! -path './.git/*' 2>/dev/null | sort)
 DOCKER_FILES := Dockerfile
+DOCKER_IMAGE ?= project-template:local
 
 # --- Colors for output -------------------------------------------------------
 BOLD := \033[1m
@@ -56,7 +57,7 @@ RESET := \033[0m
 # =============================================================================
 .PHONY: help
 help: ## Show this help message
-	@printf '$(BOLD)ztemplate - GitHub Repository Template Makefile$(RESET)\n\n'
+	@printf '$(BOLD)Reusable GitHub Repository Template Makefile$(RESET)\n\n'
 	@printf '$(BOLD)Usage:$(RESET) make <target> [VAR=value]\n\n'
 	@printf '$(BOLD)Project Initialization:$(RESET)\n'
 	@awk '/^.PHONY:.*install/ {getline; print "  make install           - " $$0}' $(MAKEFILE_LIST) | sed 's/## / - /'
@@ -99,6 +100,11 @@ help: ## Show this help message
 	@awk '/^.PHONY:.*version/ {getline; print "  make version           - " $$0}' $(MAKEFILE_LIST) | sed 's/## / - /'
 	@awk '/^.PHONY:.*changelog/ {getline; print "  make changelog         - " $$0}' $(MAKEFILE_LIST) | sed 's/## / - /'
 	@awk '/^.PHONY:.*tag/ {getline; print "  make tag               - " $$0}' $(MAKEFILE_LIST) | sed 's/## / - /'
+	@printf '\n$(BOLD)Optional Thai Video Engine:$(RESET)\n'
+	@printf '  make e2e               - Render, normalize, and run media QA\n'
+	@printf '  make e2e-publish       - Re-run QA and preview uploaders (APPLY=1 for live upload)\n'
+	@printf '  make queue QUEUE_FILE= - Preview reviewed JSONL jobs (APPLY=1 to render/QA)\n'
+	@printf '  make e2e-clean         - Remove generated review frames under /tmp/thai_video_frames\n'
 	@printf '\n$(BOLD)Pre-commit:$(RESET)\n'
 	@awk '/^.PHONY:.*pre-commit/ {getline; print "  make pre-commit        - " $$0}' $(MAKEFILE_LIST) | sed 's/## / - /'
 	@awk '/^.PHONY:.*hooks/ {getline; print "  make hooks             - " $$0}' $(MAKEFILE_LIST) | sed 's/## / - /'
@@ -236,8 +242,9 @@ dockerlint: ## Lint Dockerfile with hadolint
 # TESTING
 # =============================================================================
 .PHONY: test
-test: ## Run Python unit tests
+test: audio-quality-cli tts-adapter image-luma-cli media-qa-cli queue-jobs-cli media-pipeline-cli ## Run unit tests
 	@printf '$(BLUE)==> Running unit tests...$(RESET)\n'
+	@build/test_media_pipeline
 	@$(UNITTEST) discover -s $(TESTS_DIR) -v
 
 .PHONY: test-verbose
@@ -266,9 +273,8 @@ build: ## Run compilation check on all Python scripts
 
 .PHONY: docker-build
 docker-build: ## Build Docker image
-	@printf '$(BLUE)==> Building Docker image...$(RESET)\n'
-	@docker build -t ztemplate:local .
-	@printf '$(GREEN)Docker image built: ztemplate:local$(RESET)\n'
+	@printf '$(RED)Dockerfile is a template placeholder. Replace it for the generated project before building an image.$(RESET)\n' >&2
+	@exit 2
 
 .PHONY: docker-test
 docker-test: docker-build ## Build and test Docker image
@@ -538,17 +544,40 @@ COLS_9X16   ?= 2
 ROWS_9X16   ?= 2
 MIN_LUMA    ?= 12.0
 
-.PHONY: cpp-build win-build serve tile-qa verify-masters prune-dry-run e2e-clean
+.PHONY: cpp-build audio-quality-cli tts-adapter image-luma-cli media-qa-cli queue-jobs-cli media-pipeline-cli product-media-cli win-build serve tile-qa verify-masters prune-dry-run e2e-clean e2e-publish queue
 cpp-build: ## Build C++20 Thai video renderer
 	@cmake -B build && cmake --build build -j$$(nproc)
+	@ctest --test-dir build --output-on-failure
+
+audio-quality-cli: ## Build native audio quality parser and policy validator
+	@cmake -B build && cmake --build build --target audio_quality_cli -j$$(nproc)
+
+tts-adapter: ## Build native TTS orchestration adapter
+	@cmake -B build && cmake --build build --target tts_adapter -j$$(nproc)
+
+image-luma-cli: ## Build native image/frame luma analyzer
+	@cmake -B build && cmake --build build --target image_luma_cli -j$$(nproc)
+
+media-qa-cli: audio-quality-cli ## Build native stream, provenance, and audio verifier
+	@cmake -B build && cmake --build build --target media_qa_cli -j$$(nproc)
+
+queue-jobs-cli: ## Build native reviewed-queue input validator
+	@cmake -B build && cmake --build build --target queue_jobs_cli test_queue_jobs -j$$(nproc)
+
+media-pipeline-cli: ## Build native E2E stage orchestrator
+	@cmake -B build && cmake --build build --target media_pipeline_cli test_media_pipeline -j$$(nproc)
+
+product-media-cli: ## Build native, bounded product gallery staging tool
+	@cmake -B build && cmake --build build --target product_media_cli test_product_media -j$$(nproc)
+	@ctest --test-dir build -R product_gallery_staging --output-on-failure
 
 win-build: ## Build Windows 11 C++20 binary via PowerShell (WSL2 or Windows)
 	@powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build_windows.ps1
 
 serve: ## Start AdminLTE + FastAPI dashboard on http://localhost:8000
-	@$(PYTHON) -m uvicorn app.server:app --host 0.0.0.0 --port 8000 --reload
+	@$(PYTHON) -m uvicorn app.server:app --host 127.0.0.1 --port 8000 --reload
 
-tile-qa: ## Check per-tile mean_luma across contact_16x9.jpg and contact_9x16.jpg
+tile-qa: image-luma-cli ## Check per-tile mean_luma across generated contact sheets
 	@$(PYTHON) scripts/inspect_contact_tiles.py \
 		--frames-dir "$(FRAMES_OUT)" \
 		--cols-16x9 "$(COLS_16X9)" \
@@ -558,14 +587,26 @@ tile-qa: ## Check per-tile mean_luma across contact_16x9.jpg and contact_9x16.jp
 		--min-luma "$(MIN_LUMA)" \
 		--fail-on-low-luma
 
-verify-masters: ## Verify rendered MP4 masters in dist/ with ffprobe
+verify-masters: media-qa-cli ## Verify rendered MP4 masters in dist/
 	@$(PYTHON) scripts/verify_rendered_masters.py --dist-dir dist
 
 prune-dry-run: ## Preview .mp4 files in archive/ older than 30 days
 	@$(PYTHON) scripts/prune_old_mp4s.py --archive-dir archive --days 30 --dry-run
 
-e2e-clean: ## Remove temporary contact-sheet frames directory
-	@rm -rf "$(FRAMES_OUT)"
+e2e-clean: ## Remove generated review frames only from /tmp/thai_video_frames
+	@test "$$(realpath -m -- "$(FRAMES_OUT)")" = /tmp/thai_video_frames || { printf 'Refusing to clean non-default frame path: %s\n' "$(FRAMES_OUT)" >&2; exit 2; }
+	@$(PYTHON) scripts/cleanup_video_frames.py
+
+.PHONY: e2e
+e2e: cpp-build ## Render and run strict local media QA (requires reviewed storyboard and source assets)
+	@build/media_pipeline_cli --python "$(PYTHON)" --frames-out "$(FRAMES_OUT)"
+
+e2e-publish: media-qa-cli image-luma-cli ## Re-run strict QA and preview uploads; use APPLY=1 only for authorized live publishing
+	@$(PYTHON) scripts/publish_masters.py --frames-out "$(FRAMES_OUT)" $(if $(filter 1,$(APPLY)),--apply,)
+
+queue: cpp-build queue-jobs-cli ## Preview or render reviewed JSONL jobs (QUEUE_FILE=path; APPLY=1 renders and QA-checks)
+	@test -n "$(QUEUE_FILE)" || { printf 'QUEUE_FILE is required (JSONL)\n' >&2; exit 2; }
+	@$(PYTHON) scripts/process_url_queue.py --queue-file "$(QUEUE_FILE)" $(if $(filter 1,$(APPLY)),--apply,)
 
 qc-storyboard: ## Run storyboard quality control checks on storyboard_th.json
 	@$(PYTHON) scripts/qc_storyboard.py storyboard_th.json

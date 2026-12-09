@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>zmoney | Thai Video Engine (AdminLTE v4.10.5)</title>
+  <link rel="icon" href="/favicon.ico" type="image/svg+xml">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/admin-lte@4.10.5/dist/css/adminlte.min.css">
@@ -20,7 +21,22 @@
           <a href="/" class="nav-link">Dashboard</a>
         </li>
       </ul>
-      <ul class="navbar-nav ms-auto">
+      <ul class="navbar-nav ms-auto d-flex flex-row gap-2 align-items-center">
+        <li class="nav-item">
+          <input id="broll-file" type="file" accept=".mp4,.mov,.mkv,.mp3,.wav,.aac,.m4a,.png,.jpg,.jpeg,.webp" class="form-control form-control-sm" style="max-width:240px;" />
+        </li>
+        <li class="nav-item">
+          <button id="btn-upload" class="btn btn-outline-secondary btn-sm"><i class="fas fa-upload me-1"></i> Upload</button>
+        </li>
+        <li class="nav-item">
+          <button id="btn-gen-sb" class="btn btn-success btn-sm"><i class="fas fa-magic me-1"></i> Generate Storyboard</button>
+        </li>
+        <li class="nav-item">
+          <button id="btn-qc" class="btn btn-info btn-sm"><i class="fas fa-check-circle me-1"></i> Storyboard QC</button>
+        </li>
+        <li class="nav-item">
+          <button id="btn-diag" class="btn btn-warning btn-sm"><i class="fas fa-stethoscope me-1"></i> Diagnostics</button>
+        </li>
         <li class="nav-item">
           <button id="btn-render" class="btn btn-primary btn-sm"><i class="fas fa-play me-1"></i> Run Pipeline</button>
         </li>
@@ -41,6 +57,42 @@
             <a href="/" class="nav-link active">
               <i class="nav-icon fas fa-gauge-high"></i>
               <p>Overview</p>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#" class="nav-link" data-trigger="btn-gen-sb">
+              <i class="nav-icon fas fa-magic"></i>
+              <p>Generate Storyboard</p>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#" class="nav-link" data-trigger="btn-qc">
+              <i class="nav-icon fas fa-check-circle"></i>
+              <p>Storyboard QC</p>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#" class="nav-link" data-trigger="btn-render">
+              <i class="nav-icon fas fa-play"></i>
+              <p>Run Pipeline</p>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#" class="nav-link" data-trigger="btn-diag">
+              <i class="nav-icon fas fa-stethoscope"></i>
+              <p>Diagnostics</p>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#review-section" class="nav-link">
+              <i class="nav-icon fas fa-film"></i>
+              <p>Review Output</p>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="/docs" target="_blank" class="nav-link">
+              <i class="nav-icon fas fa-book"></i>
+              <p>API Docs (Swagger)</p>
             </a>
           </li>
         </ul>
@@ -89,11 +141,11 @@
           </div>
         </div>
 
-        <div class="card mb-4">
+        <div id="review-section" class="card mb-4">
           <div class="card-header"><h3 class="card-title">Rendered MP4 Masters (dist/)</h3></div>
           <div class="card-body p-0">
             <table class="table table-striped mb-0">
-              <thead><tr><th>File</th><th>Size (MB)</th></tr></thead>
+              <thead><tr><th>File</th><th>Size (MB)</th><th>Preview</th></tr></thead>
               <tbody id="masters-body"></tbody>
             </table>
           </div>
@@ -116,6 +168,10 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/admin-lte@4.10.5/dist/js/adminlte.min.js"></script>
 <script>
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 async function loadDashboard() {
   const [masters, assets, sb] = await Promise.all([
     fetch('/api/masters').then(r => r.json()),
@@ -129,20 +185,74 @@ async function loadDashboard() {
   document.getElementById('stat-scenes').textContent = scenes.length + beats.length;
 
   document.getElementById('masters-body').innerHTML = masters.map(m =>
-    `<tr><td>${m.name}</td><td>${(m.size_bytes / 1048576).toFixed(2)} MB</td></tr>`
+    `<tr><td>${escHtml(m.name)}</td><td>${(m.size_bytes / 1048576).toFixed(2)} MB</td><td><video controls width="280" src="/api/output/${encodeURIComponent(m.name)}"></video></td></tr>`
   ).join('');
 
   const rows = [
-    ...scenes.map(s => `<tr><td>YouTube 16:9</td><td>${s.scene_id}</td><td>${s.section_name}</td><td>${s.voiceover_text}</td></tr>`),
-    ...beats.map(b => `<tr><td>TikTok 9:16</td><td>${b.beat_id}</td><td>${b.time_window}</td><td>${b.voiceover_text}</td></tr>`)
+    ...scenes.map(s => `<tr><td>YouTube 16:9</td><td>${escHtml(s.scene_id)}</td><td>${escHtml(s.section_name)}</td><td>${escHtml(s.voiceover_text)}</td></tr>`),
+    ...beats.map(b => `<tr><td>TikTok 9:16</td><td>${escHtml(b.beat_id)}</td><td>${escHtml(b.time_window)}</td><td>${escHtml(b.voiceover_text)}</td></tr>`)
   ];
   document.getElementById('storyboard-body').innerHTML = rows.join('');
 }
 
+async function mutate(url, options = {}) {
+  const token = prompt('Dashboard token (not saved in this browser):');
+  if (token === null) return null;
+  const headers = new Headers(options.headers || {});
+  headers.set('Authorization', 'Bearer ' + token);
+  return fetch(url, { ...options, headers });
+}
+
 document.getElementById('btn-render').addEventListener('click', async () => {
-  const res = await fetch('/api/render', { method: 'POST' });
+  const res = await mutate('/api/render', { method: 'POST' });
+  if (res === null) return;
   const data = await res.json();
-  alert(`Pipeline started (PID: ${data.pid})`);
+  if (!res.ok) return alert('Render failed: ' + (data.detail || res.statusText));
+  alert('Render started (PID: ' + data.pid + ')');
+});
+
+document.getElementById('btn-gen-sb').addEventListener('click', async () => {
+  const productName = prompt('Product name (Thai/English):', 'ไมโครโฟนไร้สาย Pro Dual-Channel USB-C');
+  if (productName === null) return;
+  const res = await mutate('/api/generate-storyboard?product_name=' + encodeURIComponent(productName), { method: 'POST' });
+  if (res === null) return;
+  const data = await res.json();
+  if (!res.ok) return alert('Error: ' + (data.detail || res.statusText));
+  alert('Storyboard: ' + data.status);
+  loadDashboard();
+});
+
+document.getElementById('btn-qc').addEventListener('click', async () => {
+  const res = await fetch('/api/qc');
+  const data = await res.json();
+  alert('Storyboard QC: score=' + data.score + ', passed=' + data.passed + ', scenes=' + data.scene_count);
+});
+
+document.getElementById('btn-diag').addEventListener('click', async () => {
+  const res = await fetch('/api/health/detailed');
+  const data = await res.json();
+  alert('Diagnostics:\n' + JSON.stringify(data.tools, null, 2));
+});
+
+document.getElementById('btn-upload').addEventListener('click', async () => {
+  const input = document.getElementById('broll-file');
+  if (!input.files.length) return alert('Select a supported image or audio/video media file first');
+  const fd = new FormData();
+  fd.append('file', input.files[0]);
+  const res = await mutate('/api/upload-broll', { method: 'POST', body: fd });
+  if (res === null) return;
+  const data = await res.json();
+  if (!res.ok) return alert('Upload failed: ' + (data.detail || res.statusText));
+  alert('Uploaded: ' + data.filename + ' (' + data.size_bytes + ' bytes)');
+  loadDashboard();
+});
+
+document.querySelectorAll('[data-trigger]').forEach(el => {
+  el.addEventListener('click', (e) => {
+    e.preventDefault();
+    const target = document.getElementById(el.getAttribute('data-trigger'));
+    if (target) target.click();
+  });
 });
 
 loadDashboard();

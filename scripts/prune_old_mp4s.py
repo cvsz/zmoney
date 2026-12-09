@@ -21,6 +21,7 @@ def main() -> None:
     parser.add_argument("--archive-dir", type=Path, default=Path("archive"))
     parser.add_argument("--days", type=int, default=30)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--apply", action="store_true", help="Delete matching files (default is preview only)")
     args = parser.parse_args()
 
     targets = find_old_mp4s(args.archive_dir, args.days)
@@ -29,7 +30,7 @@ def main() -> None:
         return
 
     for path in targets:
-        if args.dry_run:
+        if args.dry_run or not args.apply:
             print(f"[DRY-RUN] Would remove: {path}")
         else:
             path.unlink()

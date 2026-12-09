@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,18 +34,60 @@ def _extract_scenes(data: dict[str, Any]) -> list[dict[str, Any]]:
     if isinstance(data.get("scenes"), list):
         return data["scenes"]
     collected: list[dict[str, Any]] = []
-    for key in ("youtube_longform", "youtube_shorts", "tiktok_shop"):
+    for key in ("youtube_shorts", "tiktok_shop"):
         section = data.get(key)
         if isinstance(section, dict) and isinstance(section.get("scenes"), list):
             for s in section["scenes"]:
                 if isinstance(s, dict):
                     collected.append({"_section": key, **s})
+    for key, list_key in (("youtube_longform", "scenes"), ("tiktok_shop_short", "beats")):
+        section = data.get(key)
+        items = section.get(list_key) if isinstance(section, dict) else None
+        if isinstance(items, list):
+            collected.extend({"_section": key, **item} for item in items if isinstance(item, dict))
     return collected
+
+
+_TIME_RANGE = re.compile(r"^\s*(\d+(?::\d{1,2}){1,2}(?:\.\d+)?)\s*[-–—]\s*(\d+(?::\d{1,2}){1,2}(?:\.\d+)?)\s*$")
+
+
+def _parse_time(value: str) -> float:
+    parts = value.split(":")
+    try:
+        numbers = [float(part) for part in parts]
+    except ValueError:
+        return 0.0
+    if len(numbers) == 2:
+        return numbers[0] * 60 + numbers[1]
+    if len(numbers) == 3:
+        return numbers[0] * 3600 + numbers[1] * 60 + numbers[2]
+    return 0.0
+
+
+def _timestamp_duration(scene: dict[str, Any]) -> float:
+    value = scene.get("timestamp_range") or scene.get("time_window")
+    if not isinstance(value, str):
+        return 0.0
+    match = _TIME_RANGE.fullmatch(value)
+    if not match:
+        return 0.0
+    start, end = (_parse_time(match.group(1)), _parse_time(match.group(2)))
+    return end - start if end >= start else 0.0
 
 
 def inspect_storyboard(data: dict[str, Any]) -> dict[str, Any]:
     """Validate a storyboard_th.json payload and return a structured QC report."""
     findings: list[Finding] = []
+    if not isinstance(data, dict):
+        return {
+            "score": 0,
+            "passed": False,
+            "errors": 1,
+            "warnings": 0,
+            "scene_count": 0,
+            "total_duration_seconds": 0.0,
+            "findings": [Finding("error", "storyboard.invalid_type", "Storyboard root must be an object.").to_dict()],
+        }
     scenes = _extract_scenes(data)
     if not scenes:
         findings.append(Finding("error", "storyboard.no_scenes", "Storyboard has no scenes list."))
@@ -63,7 +106,7 @@ def inspect_storyboard(data: dict[str, Any]) -> dict[str, Any]:
             findings.append(Finding("error", "scene.duplicate_id", "Duplicate scene ID detected.", scene_id))
         seen_ids.add(scene_id)
 
-        duration = scene.get("duration_sec") or scene.get("duration") or 0
+        duration = scene.get("duration_sec") or scene.get("duration") or _timestamp_duration(scene)
         try:
             dur_val = float(duration)
         except (TypeError, ValueError):

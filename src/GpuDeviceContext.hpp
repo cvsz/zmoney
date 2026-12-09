@@ -10,8 +10,11 @@ extern "C" {
 
 class GpuDeviceContext {
 public:
-    explicit GpuDeviceContext(bool enable_hw = true) {
-        if (!enable_hw) return;
+    explicit GpuDeviceContext(bool enable_hw = false) {
+        if (!enable_hw) {
+            std::cout << "[GpuDeviceContext] CPU/RAM mode selected; CUDA/VAAPI not initialized\n";
+            return;
+        }
 
         if (try_create(AV_HWDEVICE_TYPE_CUDA, nullptr)) {
             type_ = AV_HWDEVICE_TYPE_CUDA;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a compliant Thai storyboard JSON skeleton for a product."""
+"""Generate a Thai storyboard draft that requires factual and compliance review."""
 
 import argparse
 import json
@@ -12,10 +12,11 @@ def build_storyboard(product_name: str, audience: str, affiliate_link: str = "[A
         "product_name_th": product_name,
         "target_audience_th": audience,
         "compliance_audit": {
-            "disclosure_verified": True,
+            "disclosure_verified": False,
             "altered_synthetic_content_flag": True,
-            "prohibited_claims_checked": True,
+            "prohibited_claims_checked": False,
         },
+        "review_required": True,
         "youtube_longform": {
             "title": f"รีวิว {product_name} คุ้มไหม? ใช้งานจริงเป็นยังไง?",
             "description_above_fold": (

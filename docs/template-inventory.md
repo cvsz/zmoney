@@ -63,7 +63,7 @@ This repository provides a secure, reusable baseline for new GitHub projects and
 - `docs/startup.md`
 - `docs/profiles.md`
 
-Application Makefile targets intentionally fail until customized instead of reporting false success.
+The generic Docker target intentionally fails until the generated project supplies a real image and command. The checkout also contains optional Thai Video Engine example targets (`cpp-build`, `serve`, `e2e`, media QA, and native product-gallery staging); generated projects should remove or adapt these instead of treating them as template capabilities. Stripe billing is a proposal only and is not an implemented capability.
 
 ## Adoption principle
 

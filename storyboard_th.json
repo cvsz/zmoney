@@ -3,10 +3,11 @@
   "product_name_th": "ไมโครโฟนไร้สาย Pro Dual-Channel USB-C",
   "target_audience_th": "ครีเอเตอร์สายรีวิวและแม่ค้าออนไลน์ในไทย",
   "compliance_audit": {
-    "disclosure_verified": true,
+    "disclosure_verified": false,
     "altered_synthetic_content_flag": true,
-    "prohibited_claims_checked": true
+    "prohibited_claims_checked": false
   },
+  "review_required": true,
   "youtube_longform": {
     "title": "รีวิวไมค์ไร้สาย Pro Dual-Channel เสียงใสตัดเสียงรบกวนจริงไหม?",
     "description_above_fold": "⚠️ หมายเหตุ: ลิงก์ด้านล่างเป็นลิงก์ Affiliate ผู้จัดทำอาจได้รับค่าคอมมิชชั่นโดยไม่มีค่าใช้จ่ายเพิ่มเติม\nพิกัดสั่งซื้อไมค์ไร้สาย Pro Dual-Channel: [AFFILIATE_LINK]",

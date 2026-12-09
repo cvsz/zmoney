@@ -57,6 +57,26 @@ def validate_required_paths() -> list[str]:
     return errors
 
 
+def repository_files() -> list[Path]:
+    """List tracked and non-ignored working files, excluding generated/vendor trees."""
+    try:
+        proc = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            capture_output=True,
+            check=False,
+            cwd=ROOT,
+        )
+        if proc.returncode == 0:
+            return sorted(ROOT / entry.decode("utf-8", errors="surrogateescape")
+                          for entry in proc.stdout.split(b"\0") if entry)
+    except (FileNotFoundError, OSError):
+        pass
+
+    ignored_dirs = {".git", ".venv", "venv", "node_modules", "build", "dist", "output", "__pycache__"}
+    return sorted(path for path in ROOT.rglob("*")
+                  if path.is_file() and not ignored_dirs.intersection(path.relative_to(ROOT).parts))
+
+
 def normalize_link_target(raw: str) -> str:
     target = raw.strip()
     if target.startswith("<") and target.endswith(">"):
@@ -67,8 +87,8 @@ def normalize_link_target(raw: str) -> str:
 
 def validate_markdown_links() -> list[str]:
     errors: list[str] = []
-    for md in sorted(ROOT.rglob("*.md")):
-        if ".git" in md.parts:
+    for md in repository_files():
+        if md.suffix.lower() != ".md":
             continue
         text = md.read_text(encoding="utf-8")
         for match in LINK_RE.finditer(text):
@@ -130,11 +150,7 @@ def validate_no_secret_content() -> list[str]:
     """
     errors: list[str] = []
     extensions = {".py", ".sh", ".yml", ".yaml", ".json", ".md"}
-    for path in ROOT.rglob("*"):
-        if ".git" in path.parts:
-            continue
-        if not path.is_file():
-            continue
+    for path in repository_files():
         # Skip test files — they contain intentional test patterns
         if "tests" in path.parts:
             continue
@@ -193,7 +209,9 @@ def validate_python_syntax() -> list[str]:
         base = ROOT / directory
         if not base.is_dir():
             continue
-        for py in sorted(base.rglob("*.py")):
+        for py in repository_files():
+            if py.suffix != ".py" or not py.is_relative_to(base):
+                continue
             try:
                 compile(py.read_text(encoding="utf-8"), str(py), "exec")
             except SyntaxError as exc:
@@ -208,7 +226,9 @@ def validate_shell_syntax() -> list[str]:
         base = ROOT / directory
         if not base.is_dir():
             continue
-        for sh in sorted(base.rglob("*.sh")):
+        for sh in repository_files():
+            if sh.suffix != ".sh" or not sh.is_relative_to(base):
+                continue
             try:
                 proc = subprocess.run(
                     ["bash", "-n", str(sh)],
@@ -237,7 +257,9 @@ def validate_yaml_syntax() -> list[str]:
         import yaml  # type: ignore
     except ImportError:
         return errors  # yaml not available; skip YAML validation
-    for yml in sorted(base.rglob("*.yml")) + sorted(base.rglob("*.yaml")):
+    for yml in repository_files():
+        if ".github" not in yml.relative_to(ROOT).parts or yml.suffix not in {".yml", ".yaml"}:
+            continue
         try:
             with open(yml, encoding="utf-8") as fh:
                 yaml.safe_load(fh)

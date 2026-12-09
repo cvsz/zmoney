@@ -22,6 +22,9 @@
 #include "KenBurns.hpp"
 #include "Mp4BrollReader.hpp"
 #include "Mp4VideoGenerator.hpp"
+#include "MediaQuality.hpp"
+#include "RenderManifest.hpp"
+#include "RenderSettings.hpp"
 #include "SubtitleOverlayRenderer.hpp"
 
 namespace fs = std::filesystem;
@@ -36,7 +39,7 @@ struct CliOptions {
     int fps = 30;
     double dissolve_sec = 0.40;
     double tail_pad_sec = 0.25;
-    bool enable_hw = true;
+    bool enable_hw = RenderSettings{}.use_hardware;
     bool render_yt = true;
     bool render_tt = true;
     bool render_yt_shorts = true;
@@ -50,7 +53,6 @@ struct RenderStats {
     int fps = 0;
     size_t scene_count = 0;
     size_t still_image_scenes = 0;
-    size_t fallback_slate_scenes = 0;
     int64_t total_frames = 0;
     double media_duration_sec = 0.0;
     double wall_time_sec = 0.0;
@@ -81,7 +83,8 @@ static void print_usage(const char* prog) {
               << "  --bg-music <path>     Optional looping background music WAV/MP3\n"
               << "  --fps <int>           Target output FPS (default: 30)\n"
               << "  --dissolve <sec>      Cross-dissolve overlap seconds (default: 0.40)\n"
-              << "  --no-hw               Disable CUDA/VAAPI GPU decode & encode\n"
+              << "  --hw                   Opt in to CUDA/VAAPI GPU decode & encode (CPU/RAM is default)\n"
+              << "  --no-hw                Force CPU/RAM decode & encode\n"
               << "  --yt-only             Render only 16:9 YouTube Long-Form master\n"
               << "  --tt-only             Render only 9:16 TikTok Shop master\n"
               << "  --shorts-only         Render only 9:16 YouTube Shorts master\n"
@@ -104,6 +107,7 @@ static CliOptions parse_args(int argc, char** argv) {
         else if (arg == "--bg-music") opts.bg_music_path = next_val(arg);
         else if (arg == "--fps") opts.fps = std::stoi(next_val(arg));
         else if (arg == "--dissolve") opts.dissolve_sec = std::stod(next_val(arg));
+        else if (arg == "--hw") opts.enable_hw = true;
         else if (arg == "--no-hw") opts.enable_hw = false;
         else if (arg == "--yt-only") {
             opts.render_yt = true;
@@ -173,20 +177,6 @@ static KenBurnsSpec alternating_ken_burns(size_t index, double duration_sec) {
     }
 }
 
-static void fill_procedural_slate(std::vector<uint8_t>& rgb, int width, int height, double t) {
-    const int stride = width * 3;
-    for (int y = 0; y < height; ++y) {
-        uint8_t* row = rgb.data() + static_cast<size_t>(y) * stride;
-        const uint8_t base_g = static_cast<uint8_t>(22 + (y * 28) / height);
-        for (int x = 0; x < width; ++x) {
-            const float wave = std::sin(x * 0.008f + static_cast<float>(t) * 2.5f) * 0.5f + 0.5f;
-            row[x * 3 + 0] = static_cast<uint8_t>(18 + (x * 24) / width);
-            row[x * 3 + 1] = base_g;
-            row[x * 3 + 2] = static_cast<uint8_t>(38 + wave * 35.0f);
-        }
-    }
-}
-
 static json build_youtube_shorts_beats(const json& sb) {
     json beats = sb.at("tiktok_shop_short").at("beats");
     if (!beats.is_array() || beats.empty()) {
@@ -229,6 +219,16 @@ static RenderStats render_track(const std::string& track_name,
     int master_ch = 0;
     std::vector<PreparedScene> scenes;
     scenes.reserve(items_json.size());
+
+    for (const auto& item : items_json) {
+        const int item_id = item.at(id_key).get<int>();
+        char stem_buf[32];
+        std::snprintf(stem_buf, sizeof(stem_buf), "%s_%02d", stem_prefix.c_str(), item_id);
+        if (!find_visual_asset(opts.assets_dir, stem_buf)) {
+            throw std::runtime_error("Missing required visual asset for '" + std::string(stem_buf) +
+                                     "' in " + opts.assets_dir.string());
+        }
+    }
 
     for (size_t i = 0; i < items_json.size(); ++i) {
         const auto& item = items_json[i];
@@ -288,8 +288,6 @@ static RenderStats render_track(const std::string& track_name,
     const int stride = width * 3;
     const size_t frame_bytes = static_cast<size_t>(height) * stride;
     std::vector<uint8_t> work_rgb(frame_bytes);
-    std::vector<uint8_t> fallback_a(frame_bytes);
-    std::vector<uint8_t> fallback_b(frame_bytes);
 
     RenderStats stats;
     stats.track_name = track_name;
@@ -301,8 +299,7 @@ static RenderStats render_track(const std::string& track_name,
 
     auto open_scene_reader = [&](const PreparedScene& sc, bool count_stats) -> std::unique_ptr<Mp4BrollReader> {
         if (!sc.visual_path) {
-            if (count_stats) stats.fallback_slate_scenes++;
-            return nullptr;
+            throw std::runtime_error("Missing required visual asset for '" + sc.visual_stem + "'");
         }
         auto reader = std::make_unique<Mp4BrollReader>(
             sc.visual_path->string(), width, height, sc.total_dur_sec, shared_hw_device_ctx);
@@ -341,9 +338,6 @@ static RenderStats render_track(const std::string& track_name,
             const uint8_t* ptr_a = nullptr;
             if (curr_reader) {
                 ptr_a = curr_reader->frame_at_time(visual_t);
-            } else {
-                fill_procedural_slate(fallback_a, width, height, global_time_sec);
-                ptr_a = fallback_a.data();
             }
 
             if (has_next && f >= dissolve_start_frame && dissolve_frames > 0) {
@@ -353,9 +347,6 @@ static RenderStats render_track(const std::string& track_name,
                 const uint8_t* ptr_b = nullptr;
                 if (next_reader) {
                     ptr_b = next_reader->frame_at_time(next_t);
-                } else {
-                    fill_procedural_slate(fallback_b, width, height, global_time_sec);
-                    ptr_b = fallback_b.data();
                 }
 
                 const float linear_alpha = static_cast<float>(trans_idx + 1) / static_cast<float>(dissolve_frames);
@@ -419,6 +410,16 @@ static RenderStats render_track(const std::string& track_name,
 
     gen.finish();
 
+    const auto media_failures = validate_media_file(output_mp4.string(), width, height, opts.fps);
+    if (!media_failures.empty()) {
+        std::string details;
+        for (const auto& failure : media_failures) {
+            if (!details.empty()) details += "; ";
+            details += failure;
+        }
+        throw std::runtime_error("Rendered master failed native media validation: " + details);
+    }
+
     const auto t_end = std::chrono::steady_clock::now();
     stats.media_duration_sec = global_time_sec;
     stats.wall_time_sec = std::chrono::duration<double>(t_end - t_start).count();
@@ -437,8 +438,7 @@ static void print_stats_summary(const std::vector<RenderStats>& all_stats) {
                   << "Track           : " << st.track_name << " (" << st.width << "x" << st.height << " @ " << st.fps << "fps)\n"
                   << "Output File     : " << st.output_file.string() << " (" << mb << " MB)\n"
                   << "Scenes          : " << st.scene_count
-                  << " (Still images: " << st.still_image_scenes
-                  << ", Fallback slates: " << st.fallback_slate_scenes << ")\n"
+                  << " (Still images: " << st.still_image_scenes << ")\n"
                   << "Total Frames    : " << st.total_frames << " (" << st.media_duration_sec << "s media)\n"
                   << "Render Time     : " << st.wall_time_sec << "s ("
                   << st.render_fps << " fps | " << st.realtime_factor << "x realtime)\n"
@@ -461,9 +461,10 @@ int main(int argc, char** argv) {
         json sb = json::parse(ifs);
 
         if (!sb.contains("compliance_audit") ||
-            !sb["compliance_audit"].value("disclosure_verified", false)) {
+            !sb["compliance_audit"].value("disclosure_verified", false) ||
+            !sb["compliance_audit"].value("prohibited_claims_checked", false)) {
             throw std::runtime_error(
-                "Compliance gate aborted render: compliance_audit.disclosure_verified is false.");
+                "Compliance gate aborted render: verify disclosure and prohibited-claims review manually.");
         }
 
         GpuDeviceContext gpu_ctx(opts.enable_hw);
@@ -522,6 +523,20 @@ int main(int argc, char** argv) {
                 opts,
                 gpu_ctx.raw()));
         }
+
+        std::vector<RenderManifestTrack> manifest_tracks;
+        if (opts.render_yt && sb.contains("youtube_longform")) {
+            manifest_tracks.push_back({"youtube_16x9_master.mp4", "youtube_longform", "scenes", "scene", "scene_id"});
+        }
+        if (opts.render_tt && sb.contains("tiktok_shop_short")) {
+            manifest_tracks.push_back({"tiktok_shop_9x16_master.mp4", "tiktok_shop_short", "beats", "beat", "beat_id"});
+        }
+        if (opts.render_yt_shorts && sb.contains("tiktok_shop_short") && sb.contains("youtube_shorts_repurpose")) {
+            manifest_tracks.push_back({"youtube_shorts_9x16_master.mp4", "tiktok_shop_short", "beats", "beat", "beat_id"});
+        }
+        const auto manifest_path = write_render_manifest(
+            sb, opts.assets_dir, opts.out_dir, opts.fps, manifest_tracks);
+        std::cout << "[Pipeline] Wrote visual provenance manifest: " << manifest_path.string() << "\n";
 
         print_stats_summary(results);
         return 0;

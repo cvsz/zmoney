@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`ztemplate` is a language-agnostic repository foundation rather than an application runtime.
+This repository is a language-agnostic project foundation rather than a production application runtime.
 
 Its architecture is intentionally layered so generated projects can replace application-specific pieces without weakening repository governance.
 
@@ -42,7 +42,13 @@ Application-specific lint/test/build/security validation must be added by genera
 
 ### Application placeholders
 
-The root Dockerfile and application Makefile targets are intentionally non-production placeholders. Generated projects replace them with stack-specific implementations.
+The root Dockerfile and project-identity Makefile targets are intentionally non-production placeholders. Generated projects replace them with stack-specific implementations.
+
+### Optional Thai Video Engine example
+
+The checkout includes a local FastAPI dashboard and C++20 media renderer as an example application. The renderer defaults to CPU/RAM, with CUDA/VAAPI opt-in; it fails when a scene has no visual asset, validates each encoded master through libavformat, and atomically writes its SHA-256 provenance manifest. Native C++ tools own TTS job planning, E2E stage sequencing, queue validation/execution, product-gallery staging, and media QA; Python compatibility entry points remain, with Python also rendering optional JavaScript galleries through a bounded egress helper. The publisher still previews uploads separately. Mutable dashboard routes require a locally configured bearer token, and the media pipeline requires source visuals plus human-reviewed storyboard data. Source assets live in `assets/`; rendered masters and their SHA-256 provenance manifest live in `dist/`; generated dashboard storyboard state lives in ignored `.tmp/`.
+
+The example's technical QA includes integrated loudness and true-peak limits, contact-sheet and extracted-frame luma checks, and an atomic JSON report bound to master hashes. Mean luma is only a darkness/reviewability signal; it does not prove image authenticity, rights, or legal compliance. This example is not part of the reusable template contract. It does not own shared DNS/tunnel infrastructure, deployment, or production operations. Stripe billing is not implemented; the proposed sandbox income flow is documented separately and must not be described as a current payment capability.
 
 ## Existing-repository adoption
 

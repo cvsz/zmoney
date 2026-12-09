@@ -8,6 +8,11 @@ The format follows Keep a Changelog conventions; generated projects should adopt
 
 ### Added
 
+- Optional Thai Video Engine dashboard hardening, media provenance validation, and publication preflight gates.
+- Optional media audio normalization (`-14 LUFS`, true peak at or below `-1 dBTP`), extracted-frame luma checks, and machine-readable QA reports.
+- Safe renderer/build behavior that requires source visuals and keeps generated outputs isolated.
+- Native C++ media orchestration, TTS job planning, reviewed queue execution, product-gallery staging, and technical QA; Python entry points remain compatibility wrappers and the optional Playwright gallery renderer.
+
 - Safe project identity bootstrap with explicit dry-run/apply and idempotence tests.
 - Generated README/ABOUT templates and startup/profile documentation.
 - CI bootstrap test coverage and fail-closed Makefile placeholders.
@@ -20,6 +25,9 @@ The format follows Keep a Changelog conventions; generated projects should adopt
 - Repository rollout guidance for applying the baseline safely to existing repositories.
 
 ### Changed
+
+- Clarified the boundary between reusable template foundations and the optional Thai Video Engine example.
+- Made destructive archive cleanup explicit and disabled unsafe cross-repository automation pending redesign.
 
 - Reorganized reusable AI documentation into `guides/`, `playbooks/`, and `prompts/`.
 - Pinned baseline first-party GitHub Actions to immutable commit SHAs.

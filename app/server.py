@@ -1,26 +1,134 @@
 #!/usr/bin/env python3
 """FastAPI backend for the zmoney Thai Video Render Engine AdminLTE dashboard."""
 
+import hmac
 import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse, Response
 
 from scripts.qc_storyboard import inspect_storyboard
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 STORYBOARD_PATH = ROOT_DIR / "storyboard_th.json"
-DIST_DIR = ROOT_DIR / "output"
-ASSETS_DIR = ROOT_DIR / "output"
+DIST_DIR = ROOT_DIR / "dist"
+RUNTIME_STORYBOARD_PATH = ROOT_DIR / ".tmp" / "storyboard_th.json"
+ASSETS_DIR = ROOT_DIR / "assets"
 BUILD_DIR = ROOT_DIR / "build"
+MAX_UPLOAD_BYTES = 250 * 1024 * 1024
+MAX_MULTIPART_OVERHEAD_BYTES = 1024 * 1024
+ALLOWED_MEDIA = {
+    ".mp4", ".mov", ".mkv", ".mp3", ".wav", ".aac", ".m4a",
+    ".png", ".jpg", ".jpeg", ".webp",
+}
+
+
+def _active_storyboard_path() -> Path:
+    return RUNTIME_STORYBOARD_PATH if RUNTIME_STORYBOARD_PATH.is_file() else STORYBOARD_PATH
+
+
+def require_mutation_auth(authorization: str | None = Header(default=None)) -> None:
+    expected = os.environ.get("ZMONEY_DASHBOARD_TOKEN", "")
+    if len(expected) < 32:
+        raise HTTPException(status_code=503, detail="Dashboard mutations are disabled; configure ZMONEY_DASHBOARD_TOKEN")
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Bearer token required")
+    supplied = authorization[7:]
+    if not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Invalid bearer token")
+
+
+def _has_supported_signature(extension: str, header: bytes) -> bool:
+    if extension == ".png":
+        return header.startswith(b"\x89PNG\r\n\x1a\n")
+    if extension in {".jpg", ".jpeg"}:
+        return header.startswith(b"\xff\xd8\xff")
+    if extension == ".webp":
+        return header.startswith(b"RIFF") and header[8:12] == b"WEBP"
+    if extension == ".wav":
+        return header.startswith(b"RIFF") and header[8:12] == b"WAVE"
+    if extension == ".mp3":
+        return header.startswith(b"ID3") or (len(header) >= 2 and header[0] == 0xFF and header[1] & 0xE0 == 0xE0)
+    if extension == ".aac":
+        return len(header) >= 2 and header[0] == 0xFF and header[1] & 0xF6 == 0xF0
+    if extension == ".mkv":
+        return header.startswith(b"\x1aE\xdf\xa3")
+    if extension in {".mp4", ".mov", ".m4a"}:
+        return b"ftyp" in header[:64]
+    return False
+
+
+class UploadBodyLimitMiddleware:
+    """Reject oversized upload request bodies before multipart parsing buffers them."""
+
+    def __init__(self, app, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "http" or scope.get("path") != "/api/upload-broll":
+            await self.app(scope, receive, send)
+            return
+
+        headers = {key.lower(): value for key, value in scope.get("headers", [])}
+        length = headers.get(b"content-length")
+        if length is not None:
+            try:
+                if int(length) > self.max_bytes:
+                    await self._too_large(send)
+                    return
+            except ValueError:
+                await self._too_large(send)
+                return
+
+        received = 0
+        response_started = False
+
+        async def tracked_send(message) -> None:
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        async def bounded_receive():
+            nonlocal received
+            message = await receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    raise _UploadBodyTooLarge
+            return message
+
+        try:
+            await self.app(scope, bounded_receive, tracked_send)
+        except _UploadBodyTooLarge:
+            if not response_started:
+                await self._too_large(send)
+
+    @staticmethod
+    async def _too_large(send) -> None:
+        body = b'{"detail":"Uploaded media request exceeds the size limit"}'
+        await send({"type": "http.response.start", "status": 413, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
+
+
+class _UploadBodyTooLarge(Exception):
+    pass
+
 
 app = FastAPI(title="zmoney Thai Video Engine API", version="1.0.0")
+UPLOAD_FILE = File(...)
+app.add_middleware(
+    UploadBodyLimitMiddleware,
+    max_bytes=MAX_UPLOAD_BYTES + MAX_MULTIPART_OVERHEAD_BYTES,
+)
 
 
 @app.get("/")
@@ -29,6 +137,18 @@ def index() -> FileResponse:
     if not html_path.exists():
         raise HTTPException(status_code=404, detail="Frontend index.html not found")
     return FileResponse(html_path)
+
+
+@app.get("/favicon.ico")
+def favicon() -> Response:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        '<rect width="64" height="64" rx="12" fill="#0d6efd"/>'
+        '<text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" '
+        'font-family="sans-serif" font-size="36" font-weight="bold" fill="#fff">Z</text>'
+        "</svg>"
+    )
+    return Response(content=svg, media_type="image/svg+xml")
 
 
 @app.get("/api/health")
@@ -41,7 +161,6 @@ def health_detailed() -> dict:
     paths = {}
     for name, path in (("assets", ASSETS_DIR), ("dist", DIST_DIR), ("build", BUILD_DIR)):
         paths[name] = {
-            "path": str(path),
             "exists": path.exists(),
             "writable": os.access(path, os.W_OK) if path.exists() else False,
         }
@@ -51,7 +170,7 @@ def health_detailed() -> dict:
     }
     return {
         "status": "ok",
-        "storyboard_exists": STORYBOARD_PATH.is_file(),
+        "storyboard_exists": _active_storyboard_path().is_file(),
         "paths": paths,
         "tools": tools,
     }
@@ -59,23 +178,26 @@ def health_detailed() -> dict:
 
 @app.get("/api/qc")
 def qc_storyboard_endpoint() -> dict:
-    if not STORYBOARD_PATH.exists():
+    sb_path = _active_storyboard_path()
+    if not sb_path.exists():
         raise HTTPException(status_code=404, detail="storyboard_th.json not found")
-    data = json.loads(STORYBOARD_PATH.read_text(encoding="utf-8"))
+    data = json.loads(sb_path.read_text(encoding="utf-8"))
     return inspect_storyboard(data)
 
 
 @app.get("/api/storyboard")
 def get_storyboard() -> dict:
-    if not STORYBOARD_PATH.exists():
+    sb_path = _active_storyboard_path()
+    if not sb_path.exists():
         raise HTTPException(status_code=404, detail="storyboard_th.json not found")
-    return json.loads(STORYBOARD_PATH.read_text(encoding="utf-8"))
+    return json.loads(sb_path.read_text(encoding="utf-8"))
 
 
 @app.get("/api/masters")
 def list_masters() -> list[dict]:
     if not DIST_DIR.exists():
         return []
+    resolved_dist = DIST_DIR.resolve()
     return [
         {
             "name": p.name,
@@ -83,6 +205,7 @@ def list_masters() -> list[dict]:
             "mtime": p.stat().st_mtime,
         }
         for p in sorted(DIST_DIR.glob("*.mp4"))
+        if p.is_file() and p.resolve().parent == resolved_dist
     ]
 
 
@@ -95,29 +218,110 @@ def list_assets() -> list[dict]:
             "name": p.name,
             "size_bytes": p.stat().st_size,
         }
-        for p in sorted(ASSETS_DIR.glob("*.mp3"))
+        for p in sorted(ASSETS_DIR.iterdir())
+        if p.is_file() and p.suffix.lower() in ALLOWED_MEDIA
     ]
 
 
-@app.post("/api/render")
+@app.get("/api/output/{filename}")
+def serve_output_file(filename: str) -> FileResponse:
+    if Path(filename).name != filename or Path(filename).suffix.lower() != ".mp4":
+        raise HTTPException(status_code=404, detail="Output file not found")
+    target = (DIST_DIR / filename).resolve()
+    if not target.is_file() or target.parent != DIST_DIR.resolve():
+        raise HTTPException(status_code=404, detail="Output file not found")
+    return FileResponse(target)
+
+
+@app.post("/api/generate-storyboard", dependencies=[Depends(require_mutation_auth)])
+def generate_storyboard_endpoint(product_name: str = "ไมโครโฟนไร้สาย Pro Dual-Channel USB-C") -> dict[str, str | int]:
+    cleaned_name = product_name.strip()
+    if not cleaned_name or len(cleaned_name) > 200:
+        raise HTTPException(status_code=400, detail="product_name must be between 1 and 200 characters")
+    gen = ROOT_DIR / "scripts" / "generate_storyboard_th.py"
+    if not gen.exists():
+        raise HTTPException(status_code=404, detail="scripts/generate_storyboard_th.py not found")
+    RUNTIME_STORYBOARD_PATH.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(gen),
+                "--product-name",
+                cleaned_name,
+                "--output",
+                str(RUNTIME_STORYBOARD_PATH),
+            ],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(status_code=504, detail="Storyboard generation timed out") from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="Storyboard generator could not be started") from exc
+    if proc.returncode != 0:
+        raise HTTPException(status_code=500, detail="Storyboard generation failed; check the local service logs")
+    return {"status": "generated", "returncode": proc.returncode, "output": RUNTIME_STORYBOARD_PATH.name}
+
+
+@app.post("/api/render", dependencies=[Depends(require_mutation_auth)])
 def trigger_render() -> dict[str, str | int]:
-    pipeline = ROOT_DIR / "scripts" / "run_pipeline.py"
+    pipeline = BUILD_DIR / ("media_pipeline_cli.exe" if os.name == "nt" else "media_pipeline_cli")
     if not pipeline.exists():
-        raise HTTPException(status_code=404, detail="scripts/run_pipeline.py not found")
-    proc = subprocess.Popen(
-        [sys.executable, str(pipeline)],
-        cwd=str(ROOT_DIR),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    return {"status": "started", "pid": proc.pid}
+        raise HTTPException(status_code=503, detail="Native media pipeline is not built; run make cpp-build")
+    sb_path = _active_storyboard_path()
+    try:
+        proc = subprocess.Popen(
+            [str(pipeline), "--storyboard", str(sb_path), "--python", sys.executable],
+            cwd=str(ROOT_DIR),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="Render pipeline could not be started") from exc
+    return {"status": "started", "pid": proc.pid, "storyboard": str(sb_path)}
 
 
-@app.post("/api/upload-broll")
-async def upload_broll(file: UploadFile = File(...)) -> dict[str, str | int]:
-    safe_name = Path(file.filename or "broll.mp4").name
+@app.post("/api/upload-broll", dependencies=[Depends(require_mutation_auth)])
+async def upload_broll(file: UploadFile = UPLOAD_FILE) -> dict[str, str | int]:
+    raw_name = (file.filename or "").replace("\\", "/")
+    safe_name = Path(raw_name).name
+    if not safe_name or safe_name != raw_name or safe_name in {".", ".."}:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    extension = Path(safe_name).suffix.lower()
+    if extension not in ALLOWED_MEDIA:
+        raise HTTPException(status_code=415, detail="Unsupported media extension")
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     dest = ASSETS_DIR / safe_name
-    data = await file.read()
-    dest.write_bytes(data)
-    return {"status": "saved", "filename": safe_name, "size_bytes": len(data)}
+    if dest.exists():
+        raise HTTPException(status_code=409, detail="An asset with this filename already exists")
+
+    size = 0
+    header = bytearray()
+    temp_path: Path | None = None
+    try:
+        with NamedTemporaryFile(mode="wb", dir=ASSETS_DIR, prefix=".upload-", delete=False) as temp:
+            temp_path = Path(temp.name)
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="Uploaded media exceeds the size limit")
+                if len(header) < 64:
+                    header.extend(chunk[: 64 - len(header)])
+                temp.write(chunk)
+            if size == 0 or not _has_supported_signature(extension, bytes(header)):
+                raise HTTPException(status_code=415, detail="File content does not match a supported media format")
+        try:
+            os.link(temp_path, dest)
+        except FileExistsError:
+            raise HTTPException(status_code=409, detail="An asset with this filename already exists") from None
+        return {"status": "saved", "filename": safe_name, "size_bytes": size}
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Could not save uploaded media") from exc
+    finally:
+        await file.close()
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)

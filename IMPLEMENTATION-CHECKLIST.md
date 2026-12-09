@@ -115,3 +115,15 @@ Use this checklist after creating a repository from `ztemplate`, or as an audit 
 - [ ] Every applicable production-readiness gate is `VERIFIED`; any `NOT APPLICABLE` gate has an explicit reason.
 
 A green template CI run alone is never sufficient to claim application production readiness.
+
+## Optional Thai Video Engine example
+
+This section applies only when retaining the example application; it is not required to use the repository as a template.
+
+- [ ] Configure a random `ZMONEY_DASHBOARD_TOKEN` of at least 32 characters for local mutation access.
+- [ ] Review every generated storyboard claim, disclosure, and synthetic-media field before rendering or publishing.
+- [ ] Provide rights-cleared image/video assets for every scene and beat; confirm the render manifest hashes the intended files.
+- [ ] Run the E2E technical media checks and inspect all generated contact sheets.
+- [ ] Verify platform metadata and account authorization before any live upload.
+- [ ] Prepare reviewed queue/storyboard inputs and rights-cleared assets before using queue `APPLY=1`.
+- [ ] Confirm no production readiness claim relies only on a local render or documentation.

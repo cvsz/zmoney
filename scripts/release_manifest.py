@@ -37,7 +37,7 @@ def _sha256(path: Path) -> str:
 
 
 def build_manifest() -> dict[str, Any]:
-    dist_dir = ROOT_DIR / "output"
+    dist_dir = ROOT_DIR / "dist"
     masters: list[dict[str, Any]] = []
     if dist_dir.is_dir():
         for mp4 in sorted(dist_dir.glob("*.mp4")):
@@ -49,7 +49,7 @@ def build_manifest() -> dict[str, Any]:
 
     return {
         "project": "zmoney",
-        "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),  # noqa: UP017 - Python 3.10 compatibility
         "git_commit": _git("rev-parse", "HEAD") or "unknown",
         "git_branch": _git("rev-parse", "--abbrev-ref", "HEAD") or "unknown",
         "python_version": platform.python_version(),

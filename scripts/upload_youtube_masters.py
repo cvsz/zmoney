@@ -5,6 +5,7 @@ Dry-run by default; pass --apply with valid OAuth2 client_secrets.json to upload
 """
 
 import argparse
+import importlib
 import json
 from pathlib import Path
 
@@ -39,7 +40,7 @@ def build_youtube_metadata(sb: dict, is_shorts: bool) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Upload 16:9 and 9:16 Shorts masters to YouTube.")
     parser.add_argument("--storyboard", type=Path, default=Path("storyboard_th.json"))
-    parser.add_argument("--dist-dir", type=Path, default=Path("output"))
+    parser.add_argument("--dist-dir", type=Path, default=Path("dist"))
     parser.add_argument("--client-secrets", type=Path, default=Path("secrets/client_secrets.json"))
     parser.add_argument("--token-file", type=Path, default=Path("secrets/youtube_token.json"))
     parser.add_argument("--apply", action="store_true", help="Execute actual YouTube API upload")
@@ -66,28 +67,33 @@ def main() -> None:
             "Download from Google Cloud Console before running --apply."
         )
 
-    from google.auth.transport.requests import Request
-    from google.oauth2.credentials import Credentials
-    from google_auth_oauthlib.flow import InstalledAppFlow
-    from googleapiclient.discovery import build
-    from googleapiclient.http import MediaFileUpload
+    try:
+        google_requests = importlib.import_module("google.auth.transport.requests")
+        google_credentials = importlib.import_module("google.oauth2.credentials")
+        oauth_flow = importlib.import_module("google_auth_oauthlib.flow")
+        google_discovery = importlib.import_module("googleapiclient.discovery")
+        google_http = importlib.import_module("googleapiclient.http")
+    except ImportError as exc:
+        raise RuntimeError(
+            "YouTube upload dependencies are missing; install scripts/requirements.txt"
+        ) from exc
 
     scopes = ["https://www.googleapis.com/auth/youtube.upload"]
     creds = None
     if args.token_file.exists():
-        creds = Credentials.from_authorized_user_file(str(args.token_file), scopes)
+        creds = google_credentials.Credentials.from_authorized_user_file(str(args.token_file), scopes)
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
+            creds.refresh(google_requests.Request())
         else:
-            flow = InstalledAppFlow.from_client_secrets_file(str(args.client_secrets), scopes)
+            flow = oauth_flow.InstalledAppFlow.from_client_secrets_file(str(args.client_secrets), scopes)
             creds = flow.run_local_server(port=0)
         args.token_file.parent.mkdir(parents=True, exist_ok=True)
         args.token_file.write_text(creds.to_json(), encoding="utf-8")
 
-    youtube = build("youtube", "v3", credentials=creds)
+    youtube = google_discovery.build("youtube", "v3", credentials=creds)
     for video_path, meta in targets:
-        media = MediaFileUpload(str(video_path), chunksize=8 * 1024 * 1024, resumable=True)
+        media = google_http.MediaFileUpload(str(video_path), chunksize=8 * 1024 * 1024, resumable=True)
         req = youtube.videos().insert(part="snippet,status", body=meta, media_body=media)
         resp = None
         while resp is None:
