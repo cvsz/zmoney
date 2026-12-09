@@ -22,8 +22,26 @@ jobs:
       - name: Validate repository structure and Markdown links
         run: python3 scripts/validate_repo.py
 
-      - name: Exercise startup bootstrap tests
-        run: python3 -m unittest discover -s tests -v
+      - name: Install native media build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            build-essential cmake pkg-config ffmpeg \
+            libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev \
+            libfreetype6-dev libharfbuzz-dev libicu-dev nlohmann-json3-dev \
+            libcurl4-openssl-dev libxml2-dev python3-venv
+
+      - name: Install application test dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r scripts/requirements.txt
+
+      - name: Build native media tools and run C++ tests
+        run: make cpp-build
+
+      - name: Exercise full Python test suite
+        run: .venv/bin/python -m unittest discover -s tests -v
 
       - name: Check for common secret file names
         shell: bash

@@ -128,7 +128,7 @@ See [Cloudflare and Terraform ownership](docs/cloudflare-terraform.md).
 
 ## Template limitations
 
-- Baseline CI validates template structure and bootstrap behavior; generated projects must add real application lint/build/test/security checks.
+- CI validates template structure plus the optional Thai Video Engine example; generated projects must add their own application lint/build/test/security checks.
 - The included Dockerfile and application Makefile targets are placeholders and must not ship unchanged.
 - The optional Thai Video Engine targets are example-specific; generated repositories should remove or adapt them for their own stack.
 - Shared infrastructure remains owned by the designated infrastructure repository.
