@@ -39,7 +39,8 @@ int main() {
     assert(steps[6].arguments[0] == "build/image_luma_cli");
     assert(steps[6].arguments[1] == "extract");
     assert(steps[7].arguments[1] == "qa");
-    assert(steps[7].arguments[4] == "1");
+    assert(steps[7].arguments[4] == "output/demo/luma_report.json");
+    assert(steps[7].arguments[5] == "1");
     assert(steps[8].arguments[0] == "build/media_qa_cli");
     assert(steps[8].arguments[1] == "report");
 

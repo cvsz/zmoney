@@ -141,6 +141,25 @@ if(BUILD_TESTING)
     target_include_directories(test_product_media PRIVATE src)
     target_link_libraries(test_product_media PRIVATE FFmpeg::FFmpeg CURL::libcurl LibXml2::LibXml2 nlohmann_json::nlohmann_json)
     add_test(NAME product_gallery_staging COMMAND test_product_media)
+
+    set(MEDIA_TEST_TARGETS
+        test_audio_quality
+        test_tts_adapter
+        test_image_luma
+        test_media_quality
+        test_render_settings
+        test_render_manifest
+        test_queue_jobs
+        test_media_pipeline
+        test_product_media
+    )
+    foreach(test_target IN LISTS MEDIA_TEST_TARGETS)
+        if(MSVC)
+            target_compile_options(${test_target} PRIVATE /UNDEBUG)
+        else()
+            target_compile_options(${test_target} PRIVATE -UNDEBUG)
+        endif()
+    endforeach()
 endif()
 
 if(MSVC)
