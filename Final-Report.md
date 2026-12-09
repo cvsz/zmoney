@@ -51,12 +51,17 @@ objects changed. The complete sequence and gates are in
 
 ## Delivery state and remaining work
 
-All working-tree changes remain uncommitted pending the required exact-head review,
-GPG-signed commit, push, PR checks, independent review, and merge. No deployment,
-DNS/Cloudflare mutation, live Stripe operation, charge, or publication occurred.
+The work is committed in three GPG-signed commits and pushed on
+`docs/media-handoff-stripe-plan`. PR [#4](https://github.com/cvsz/zmoney/pull/4)
+is open at head `a54c62e5605760e67134bfa431f75185b5189b74`. Hosted CI, CodeQL,
+and dependency review passed on that exact head. Independent review and merge are
+pending: GitHub reports `main` is unprotected, the repository reviewer variable is
+not configured, and `policedbc` currently has read-only collaborator permission.
+No deployment, DNS/Cloudflare mutation, live Stripe operation, charge, or
+publication occurred.
 
 Remaining readiness work includes rights-cleared real media and human review,
-real product E2E, performance baseline, Windows and hosted CI evidence, confirmed
+real product E2E, performance baseline, Windows runtime evidence, confirmed
 credential rotation, Stripe customer authentication/order storage/points ledger,
 verified tax and fee treatment, sandbox webhook/Checkout exercise, and authorized
 `pay.zeaz.dev` account/DNS setup. None of these should be represented as complete.

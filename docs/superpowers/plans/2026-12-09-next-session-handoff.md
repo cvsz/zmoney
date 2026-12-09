@@ -89,3 +89,9 @@ Update this section with verified facts only:
 - Stripe remains design-only. See `docs/superpowers/plans/2026-12-09-stripe-sandbox-income.md` for demo prices, calculation, sandbox workflow, and release gates. The configured `STRIPE_SANDBOX_API_KEY` failed sandbox-format validation and matched a live-key format; the value was never read into output or used. The mounted `.env` filesystem reports mode 777 despite chmod, so the owner should revoke/replace the key and store a restricted sandbox credential in a protected location. Stripe planner was blocked by OAuth permission; no account objects changed.
 - `pay.zeaz.dev` requires Stripe account-side custom-domain setup and DNS-owner action. No DNS/Cloudflare changes, Checkout integration, income, or live-mode operation occurred.
 - Delivery still requires a clean exact-head review, GPG-signed commit, PR, required checks and independent review, then merge. Do not claim merge or release readiness before those gates succeed.
+
+
+## Addendum — hosted delivery status
+
+- PR [#4](https://github.com/cvsz/zmoney/pull/4) is open at exact head `a54c62e5605760e67134bfa431f75185b5189b74`; all three commits are GPG-signed. Hosted `repository-baseline`, CodeQL, and dependency-review checks passed on this head. The CI workflow was expanded to install application dependencies and native build packages, build C++ tools, then run C++ and Python suites. A hosted failure exposed a bad C++ test argument index and release builds compiling out `assert`; both were fixed, and Debug plus Release-with-assertions CTest passed 9/9 locally.
+- Do not merge yet. GitHub confirms `main` has no branch protection; PR review decision is empty. `INDEPENDENT_REVIEWER` is unset, and `policedbc` has read-only collaborator permission. An independent reviewer with permission to review is needed, followed by a successful exact-head review gate. No access change was made.
