@@ -57,3 +57,12 @@ pipeline.log
 render.log
 render_run.log
 setup.log
+
+# Thai Video Engine & Windows 11 Build
+build/
+build-win/
+dist/
+archive/
+secrets/
+*.log
+zmoney-master.md

@@ -12,7 +12,16 @@ find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
     pkg_check_modules(PC_FFMPEG QUIET IMPORTED_TARGET
         libavformat libavcodec libavutil libswscale libswresample)
-    pkg_check_modules(PC_TEXT REQUIRED IMPORTED_TARGET freetype2 harfbuzz)
+    pkg_check_modules(PC_TEXT QUIET IMPORTED_TARGET freetype2 harfbuzz)
+endif()
+
+if(TARGET PkgConfig::PC_TEXT)
+    add_library(TextEngine::TextEngine ALIAS PkgConfig::PC_TEXT)
+else()
+    find_package(Freetype REQUIRED)
+    find_package(harfbuzz CONFIG REQUIRED)
+    add_library(TextEngine::TextEngine INTERFACE IMPORTED)
+    target_link_libraries(TextEngine::TextEngine INTERFACE Freetype::Freetype harfbuzz::harfbuzz)
 endif()
 
 if(TARGET PkgConfig::PC_FFMPEG)
@@ -51,7 +60,7 @@ add_executable(render_thai_video src/main.cpp)
 target_include_directories(render_thai_video PRIVATE src)
 target_link_libraries(render_thai_video PRIVATE
     FFmpeg::FFmpeg
-    PkgConfig::PC_TEXT
+    TextEngine::TextEngine
     ICU::uc
     nlohmann_json::nlohmann_json
 )

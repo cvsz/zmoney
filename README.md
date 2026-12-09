@@ -1,6 +1,6 @@
-# zTemplate
+# zmoney
 
-A reusable, security-oriented GitHub project starting point with governance, engineering guidance, CI, AI-agent operating rules, repository validation, and an automated GitHub administration gate.
+Thai Video Monetization & C++20 Render Engine with Edge-TTS, FFmpeg/HarfBuzz/ICU rendering, contact-sheet luma QA, Windows 11 MSVC/vcpkg build support, and an AdminLTE v4.10.5 + FastAPI local dashboard.
 
 This repository is a **template foundation**, not a deployable application. A repository generated from it still requires stack-specific implementation, deployment, recovery, observability, and security evidence before that application can be called production ready.
 

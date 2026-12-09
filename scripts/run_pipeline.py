@@ -34,8 +34,8 @@ def main() -> None:
     root_dir = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description="Run end-to-end Thai Affiliate Video Pipeline.")
     parser.add_argument("--storyboard", type=Path, default=root_dir / "storyboard_th.json")
-    parser.add_argument("--assets-dir", type=Path, default=root_dir / "assets")
-    parser.add_argument("--out-dir", type=Path, default=root_dir / "dist")
+    parser.add_argument("--assets-dir", type=Path, default=root_dir / "output")
+    parser.add_argument("--out-dir", type=Path, default=root_dir / "output")
     parser.add_argument("--font", type=Path, default=None)
     parser.add_argument("--bg-music", type=Path, default=None)
     parser.add_argument("--voice", type=str, default="th-TH-PremwadeeNeural")

@@ -526,3 +526,49 @@ list-targets: ## List all Makefile targets
 .PHONY: makefile-test
 makefile-test: ## Test that Makefile parses correctly
 	@$(MAKE) -n help >/dev/null && printf '$(GREEN)Makefile syntax OK$(RESET)\n'
+
+
+# =============================================================================
+# THAI VIDEO ENGINE
+# =============================================================================
+FRAMES_OUT  ?= /tmp/thai_video_frames
+COLS_16X9   ?= 3
+ROWS_16X9   ?= 2
+COLS_9X16   ?= 2
+ROWS_9X16   ?= 2
+MIN_LUMA    ?= 12.0
+
+.PHONY: cpp-build win-build serve tile-qa verify-masters prune-dry-run e2e-clean
+cpp-build: ## Build C++20 Thai video renderer
+	@cmake -B build && cmake --build build -j$$(nproc)
+
+win-build: ## Build Windows 11 C++20 binary via PowerShell (WSL2 or Windows)
+	@powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build_windows.ps1
+
+serve: ## Start AdminLTE + FastAPI dashboard on http://localhost:8000
+	@$(PYTHON) -m uvicorn app.server:app --host 0.0.0.0 --port 8000 --reload
+
+tile-qa: ## Check per-tile mean_luma across contact_16x9.jpg and contact_9x16.jpg
+	@$(PYTHON) scripts/inspect_contact_tiles.py \
+		--frames-dir "$(FRAMES_OUT)" \
+		--cols-16x9 "$(COLS_16X9)" \
+		--rows-16x9 "$(ROWS_16X9)" \
+		--cols-9x16 "$(COLS_9X16)" \
+		--rows-9x16 "$(ROWS_9X16)" \
+		--min-luma "$(MIN_LUMA)" \
+		--fail-on-low-luma
+
+verify-masters: ## Verify rendered MP4 masters in dist/ with ffprobe
+	@$(PYTHON) scripts/verify_rendered_masters.py --dist-dir dist
+
+prune-dry-run: ## Preview .mp4 files in archive/ older than 30 days
+	@$(PYTHON) scripts/prune_old_mp4s.py --archive-dir archive --days 30 --dry-run
+
+e2e-clean: ## Remove temporary contact-sheet frames directory
+	@rm -rf "$(FRAMES_OUT)"
+
+qc-storyboard: ## Run storyboard quality control checks on storyboard_th.json
+	@$(PYTHON) scripts/qc_storyboard.py storyboard_th.json
+
+release-manifest: ## Emit JSON release manifest for zmoney build and masters
+	@$(PYTHON) scripts/release_manifest.py

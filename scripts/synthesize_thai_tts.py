@@ -100,7 +100,7 @@ async def run_all_jobs(jobs: List[TtsJob], concurrency: int, overwrite: bool, tr
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate 48kHz stereo Thai TTS MP3 files from storyboard_th.json.")
     parser.add_argument("--storyboard", type=Path, default=Path("storyboard_th.json"))
-    parser.add_argument("--assets-dir", type=Path, default=Path("assets"))
+    parser.add_argument("--assets-dir", type=Path, default=Path("output"))
     parser.add_argument("--voice", type=str, default=DEFAULT_THAI_VOICE)
     parser.add_argument("--yt-voice", type=str, default=None)
     parser.add_argument("--short-voice", type=str, default=None)
