@@ -49,8 +49,18 @@ jobs:
         if: steps.existing.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           set -euo pipefail
+          # Optional GPG signing: import key only when a secret is configured.
+          if [ -n "${GPG_PRIVATE_KEY:-}" ]; then
+            echo "$GPG_PRIVATE_KEY" | gpg --batch --import --no-tty 2>&1
+            export GPG_PASSPHRASE
+            gpg --batch --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" --edit-key "zopb@zeaz.dev" trust quit 2>/dev/null || true
+            git config user.signingkey "zopb@zeaz.dev"
+          fi
           if [ -z "$(git status --porcelain)" ]; then
             echo 'No changes.'
             exit 0
@@ -60,6 +70,10 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$branch"
           git add -- docs/ai/prompts/universal-autonomous-engineering.md docs/ai/prompts/repository.md docs/ai/playbooks/autonomous-repo-upgrade.md .github/template-sync-state.json
-          git commit -m 'chore: sync zeaz template'
+          if [ -n "${GPG_PRIVATE_KEY:-}" ]; then
+            git commit -m 'chore: sync zeaz template' --gpg-sign
+          else
+            git commit -m 'chore: sync zeaz template'
+          fi
           git push origin "$branch"
           gh pr create --title 'chore: sync zeaz template' --body 'Safe allowlisted upstream documentation updates from cvsz/ztemplate. Verify local contracts, security posture, and current-head CI before merging. No automatic merge.' --base "${GITHUB_REF_NAME}" --head "$branch"
