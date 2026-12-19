@@ -2,6 +2,7 @@
 """FastAPI backend for the zmoney Thai Video Render Engine AdminLTE dashboard."""
 
 import hmac
+import html
 import json
 import os
 import shutil
@@ -10,9 +11,14 @@ import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, Response
+from pydantic import BaseModel, Field
 
+from app.checkout import create_checkout_session, handle_stripe_webhook
+from app.customer_auth import SlidingWindowRateLimiter, require_customer_auth
+from app.ledger import LedgerStore
+from app.pricing import customer_catalog
 from scripts.qc_storyboard import inspect_storyboard
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -125,6 +131,16 @@ class _UploadBodyTooLarge(Exception):
 
 app = FastAPI(title="zmoney Thai Video Engine API", version="1.0.0")
 UPLOAD_FILE = File(...)
+CHECKOUT_RATE_LIMITER = SlidingWindowRateLimiter(max_requests=10, window_seconds=60)
+
+
+class CheckoutSessionRequest(BaseModel):
+    item_id: str = Field(min_length=1, max_length=64)
+
+
+class SpendPointsRequest(BaseModel):
+    points: int = Field(ge=1, le=100_000)
+    reason: str = Field(default="render_spend", min_length=1, max_length=64)
 app.add_middleware(
     UploadBodyLimitMiddleware,
     max_bytes=MAX_UPLOAD_BYTES + MAX_MULTIPART_OVERHEAD_BYTES,
@@ -154,6 +170,27 @@ def favicon() -> Response:
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/pricing")
+def pricing_catalog() -> dict:
+    mode = os.getenv("STRIPE_PRICING_MODE", "demo" if os.getenv("APP_ENV") != "production" else "disabled")
+    if mode != "demo":
+        raise HTTPException(status_code=404, detail="Pricing catalog not found")
+    try:
+        items = customer_catalog()
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Pricing configuration is invalid") from exc
+    return {
+        "mode": "demo_estimate",
+        "currency": "thb",
+        "items": items,
+        "notes": [
+            "Demo prices only; checkout and payment are not enabled.",
+            "Estimated processing costs are included in the listed subtotal; no payment-method surcharge is added.",
+            "VAT is shown separately and must be confirmed by the business owner before any sale.",
+        ],
+    }
 
 
 @app.get("/api/health/detailed")
@@ -325,3 +362,82 @@ async def upload_broll(file: UploadFile = UPLOAD_FILE) -> dict[str, str | int]:
         await file.close()
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
+
+
+@app.post("/api/checkout/sessions")
+def checkout_session(
+    body: CheckoutSessionRequest,
+    customer_id: str = Depends(require_customer_auth),
+) -> dict:
+    CHECKOUT_RATE_LIMITER.check(customer_id)
+    return create_checkout_session(
+        customer_id=customer_id,
+        item_id=body.item_id,
+        ledger=LedgerStore(),
+    )
+
+
+@app.post("/api/webhooks/stripe")
+async def stripe_webhook(
+    request: Request,
+    stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
+) -> dict[str, str]:
+    payload = await request.body()
+    return handle_stripe_webhook(
+        payload=payload,
+        sig_header=stripe_signature,
+        ledger=LedgerStore(),
+    )
+
+
+@app.get("/api/me/entitlements")
+def customer_entitlements(customer_id: str = Depends(require_customer_auth)) -> dict:
+    return LedgerStore().customer_summary(customer_id)
+
+
+@app.post("/api/me/points/spend")
+def customer_spend_points(
+    body: SpendPointsRequest,
+    customer_id: str = Depends(require_customer_auth),
+) -> dict[str, int | str]:
+    try:
+        remaining = LedgerStore().spend_points(
+            customer_id=customer_id,
+            points=body.points,
+            reason=body.reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"customer_id": customer_id, "spent_points": body.points, "points_balance": remaining}
+
+
+@app.get("/checkout/success", response_class=HTMLResponse)
+def checkout_success(order_id: str = "", session_id: str = "") -> HTMLResponse:
+    safe_order = html.escape(order_id)
+    safe_session = html.escape(session_id)
+    body = (
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+        "<title>Sandbox Checkout Return</title></head><body>"
+        "<h1>Sandbox Checkout Returned</h1>"
+        "<p>This browser redirect is not proof of payment. Entitlements and points "
+        "are granted only after signature-verified Stripe webhook fulfillment.</p>"
+        f"<p>Order: <code>{safe_order}</code> | Session: <code>{safe_session}</code></p>"
+        "<p><a href='/'>Return to dashboard</a> to check <code>/api/me/entitlements</code>.</p>"
+        "</body></html>"
+    )
+    return HTMLResponse(content=body)
+
+
+@app.get("/checkout/cancel", response_class=HTMLResponse)
+def checkout_cancel(order_id: str = "") -> HTMLResponse:
+    safe_order = html.escape(order_id)
+    body = (
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+        "<title>Sandbox Checkout Cancelled</title></head><body>"
+        "<h1>Sandbox Checkout Cancelled</h1>"
+        "<p>No payment was completed from this redirect.</p>"
+        f"<p>Order: <code>{safe_order}</code></p>"
+        "<p><a href='/'>Return to dashboard</a></p>"
+        "</body></html>"
+    )
+    return HTMLResponse(content=body)

@@ -35,14 +35,16 @@ See the complete [startup guide](docs/startup.md).
 The local example combines a FastAPI dashboard, a C++20 FFmpeg renderer, Thai text rendering, Edge TTS, and strict output checks. It requires Python, CMake, a C++20 compiler, FFmpeg development libraries, FreeType, HarfBuzz, ICU, and a Thai font. See [Thai Video Engine development](docs/development.md) for setup and limitations.
 
 Video rendering defaults to CPU decode/encode and system RAM; CUDA/VAAPI is opt-in with `build/render_thai_video --hw`. The C++ renderer validates each MP4's streams, dimensions, frame rate, audio format, and duration after encoding, then atomically writes the SHA-256 provenance manifest. `build/media_pipeline_cli` sequences TTS, rendering, audio normalization, frame extraction, luma checks, and QA reporting; `scripts/run_pipeline.py` remains a compatibility entry point for that native pipeline. `build/product_media_cli` owns bounded product-gallery fetching, validation, deduplication, normalization, and staging; the Python entry point delegates to it and provides the optional Playwright HTML-rendering helper for JavaScript galleries. Upload previews remain separate.
-Stripe checkout is not implemented. The proposed sandbox catalog, pricing assumptions, credential prerequisites, and release gates are recorded in the [Stripe sandbox income plan](docs/superpowers/plans/2026-12-09-stripe-sandbox-income.md); this repository currently has no customer checkout or verified income.
+Stripe sandbox checkout is implemented behind explicit sandbox-only configuration. The catalog, pricing assumptions, credential prerequisites, and release gates are recorded in the [Stripe sandbox income plan](docs/superpowers/plans/2026-12-09-stripe-sandbox-income.md). It is not a live-sales or production-readiness claim.
 
-Mutations in the dashboard are disabled until `ZMONEY_DASHBOARD_TOKEN` contains a token of at least 32 characters. Start the dashboard on loopback after installing `scripts/requirements.txt`:
+Mutations in the dashboard are disabled until `ZMONEY_DASHBOARD_TOKEN` contains a token of at least 32 characters. Start the dashboard for the `bot.zeaz.dev` service after installing `scripts/requirements.txt`:
 
 ```bash
 export ZMONEY_DASHBOARD_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-make serve PYTHON=.venv/bin/python
+make serve PYTHON=.venv/bin/python APP_PORT=8000
 ```
+
+The dashboard is served by `app.server:app` and listens on `0.0.0.0:8000` for the Cloudflare Free ingress. Keep the origin port private and expose it only through the approved Cloudflare route. The live hostname is `https://bot.zeaz.dev/`.
 
 The renderer requires an image or video asset for every storyboard scene/beat and a human-reviewed storyboard. The default E2E path uses native C++ TTS and audio-quality adapters around the configured Edge TTS provider and FFmpeg, normalizes audio to `-14 LUFS` with `-1.5 dBTP` normalization headroom, verifies integrated loudness within ±1 LU and true peak at or below `-1 dBTP`, creates a visual provenance manifest, probes all three masters, extracts contact sheets plus review frames, checks luma, and writes `dist/qa_report.json` only after every gate passes. Build the native programs with `make cpp-build` before dashboard rendering. Review frames remain in `/tmp/thai_video_frames` until `make e2e-clean`. It does not publish or prune files. `make e2e-publish` re-runs QA and previews uploads; `make e2e-publish APPLY=1` performs live uploads. Real product imagery and compliance review remain operator inputs; a successful local render is not evidence of legal review, deployment, or production readiness.
 

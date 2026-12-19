@@ -10,6 +10,7 @@ CODEOWNER ?= REPLACE_ME
 DESCRIPTION ?= REPLACE_ME
 APPLY ?= 0
 DRY_RUN ?= 1
+APP_PORT ?= 8000
 
 # --- Tool versions (pin for reproducibility) ---------------------------------
 PYTHON ?= python3
@@ -575,7 +576,7 @@ win-build: ## Build Windows 11 C++20 binary via PowerShell (WSL2 or Windows)
 	@powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build_windows.ps1
 
 serve: ## Start AdminLTE + FastAPI dashboard on http://localhost:8000
-	@$(PYTHON) -m uvicorn app.server:app --host 127.0.0.1 --port 8000 --reload
+	@$(PYTHON) -m uvicorn app.server:app --host 0.0.0.0 --port $(APP_PORT) --reload
 
 tile-qa: image-luma-cli ## Check per-tile mean_luma across generated contact sheets
 	@$(PYTHON) scripts/inspect_contact_tiles.py \

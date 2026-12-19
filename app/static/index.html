@@ -141,6 +141,30 @@
           </div>
         </div>
 
+        <div id="pricing-section" class="card mb-4">
+          <div class="card-header"><h3 class="card-title">Demo Customer Pricing (THB)</h3></div>
+          <div class="card-body">
+            <p class="text-muted">Illustrative prices and sandbox checkout only; estimated domestic-card processing costs are included in the subtotal.</p>
+            <div class="table-responsive">
+              <table class="table table-striped mb-0">
+                <thead><tr><th>Offer</th><th>Subtotal</th><th>VAT</th><th>Customer total</th><th>Sandbox Checkout</th></tr></thead>
+                <tbody id="pricing-body"><tr><td colspan="5">Loading demo prices…</td></tr></tbody>
+              </table>
+            </div>
+            <p id="pricing-error" class="text-danger mt-3 mb-0" hidden>Demo prices are temporarily unavailable.</p>
+          </div>
+        </div>
+
+        <div id="entitlements-section" class="card mb-4">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="card-title mb-0">Customer Entitlements &amp; Points</h3>
+            <button id="btn-load-entitlements" class="btn btn-sm btn-outline-primary">Check My Entitlements</button>
+          </div>
+          <div class="card-body">
+            <p id="entitlements-summary" class="text-muted mb-0">Provide a customer bearer token to inspect points balance, entitlements, and orders.</p>
+          </div>
+        </div>
+
         <div id="review-section" class="card mb-4">
           <div class="card-header"><h3 class="card-title">Rendered MP4 Masters (dist/)</h3></div>
           <div class="card-body p-0">
@@ -170,6 +194,38 @@
 <script>
 function escHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadPricing() {
+  const body = document.getElementById('pricing-body');
+  const error = document.getElementById('pricing-error');
+  try {
+    const response = await fetch('/api/pricing');
+    if (!response.ok) throw new Error('pricing unavailable');
+    const data = await response.json();
+    if (data.mode !== 'demo_estimate' || !Array.isArray(data.items)) throw new Error('invalid pricing response');
+    const format = (satang) => new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' }).format(satang / 100);
+    body.replaceChildren();
+    for (const item of data.items) {
+      const row = document.createElement('tr');
+      for (const value of [item.name, format(item.subtotal_satang), format(item.vat_satang), format(item.total_satang)]) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.appendChild(cell);
+      }
+      const actionCell = document.createElement('td');
+      const buyBtn = document.createElement('button');
+      buyBtn.className = 'btn btn-sm btn-primary';
+      buyBtn.textContent = 'Checkout (Sandbox)';
+      buyBtn.addEventListener('click', () => startSandboxCheckout(item.id));
+      actionCell.appendChild(buyBtn);
+      row.appendChild(actionCell);
+      body.appendChild(row);
+    }
+  } catch {
+    error.hidden = false;
+    body.replaceChildren();
+  }
 }
 
 async function loadDashboard() {
@@ -255,7 +311,43 @@ document.querySelectorAll('[data-trigger]').forEach(el => {
   });
 });
 
+async function startSandboxCheckout(itemId) {
+  const token = prompt('Customer bearer token (not saved in this browser):');
+  if (token === null) return;
+  const res = await fetch('/api/checkout/sessions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + token,
+    },
+    body: JSON.stringify({ item_id: itemId }),
+  });
+  const data = await res.json();
+  if (!res.ok) return alert('Checkout failed: ' + (data.detail || res.statusText));
+  if (data.checkout_url) {
+    window.open(data.checkout_url, '_blank', 'noopener,noreferrer');
+  } else {
+    alert('Sandbox session created: ' + data.session_id);
+  }
+}
+
+document.getElementById('btn-load-entitlements').addEventListener('click', async () => {
+  const token = prompt('Customer bearer token (not saved in this browser):');
+  if (token === null) return;
+  const summaryEl = document.getElementById('entitlements-summary');
+  const res = await fetch('/api/me/entitlements', {
+    headers: { 'Authorization': 'Bearer ' + token },
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    summaryEl.textContent = 'Failed: ' + (data.detail || res.statusText);
+    return;
+  }
+  summaryEl.textContent = `Customer: ${data.customer_id} | Points balance: ${data.points_balance} | Active entitlements: ${data.entitlements.filter(e => e.status === 'active').length} | Orders: ${data.orders.length}`;
+});
+
 loadDashboard();
+loadPricing();
 </script>
 </body>
 </html>
